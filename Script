@@ -1,0 +1,182 @@
+-- Servidor: use_items.lua (limpo)
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local StarterGui = game:GetService("StarterGui")
+local Players = game:GetService("Players")
+local workspace = game:GetService("Workspace")
+
+local REMOTE_NAME = "UseItemsConfigEvent"
+local GUI_NAME = "UseItemsMultiUseGui"
+
+local MAX_SPEED = 20
+local MIN_SPEED = 0
+local MAX_QTY = 10
+local MIN_QTY = 1
+local PLAYER_REQ_COOLDOWN = 0.0
+local ITEM_COOLDOWN = 0.01
+
+local remote = ReplicatedStorage:FindFirstChild(REMOTE_NAME)
+if not remote then
+    remote = Instance.new("RemoteEvent")
+    remote.Name = REMOTE_NAME
+    remote.Parent = ReplicatedStorage
+end
+
+if not StarterGui:FindFirstChild(GUI_NAME) then
+    local screenGui = Instance.new("ScreenGui")
+    screenGui.Name = GUI_NAME
+    screenGui.ResetOnSpawn = false
+
+    local frame = Instance.new("Frame")
+    frame.Name = "Main"
+    frame.Size = UDim2.new(0, 220, 0, 140)
+    frame.Position = UDim2.new(0, 10, 0, 50)
+    frame.BackgroundTransparency = 0.2
+    frame.BackgroundColor3 = Color3.fromRGB(30,30,30)
+    frame.Parent = screenGui
+
+    local velLabel = Instance.new("TextLabel")
+    velLabel.Name = "VelLabel"
+    velLabel.Text = "Velocidade (0-20):"
+    velLabel.Size = UDim2.new(1, -10, 0, 20)
+    velLabel.Position = UDim2.new(0, 5, 0, 5)
+    velLabel.BackgroundTransparency = 1
+    velLabel.TextColor3 = Color3.new(1,1,1)
+    velLabel.TextXAlignment = Enum.TextXAlignment.Left
+    velLabel.Parent = frame
+
+    local velBox = Instance.new("TextBox")
+    velBox.Name = "VelocityBox"
+    velBox.PlaceholderText = "Ex: 16"
+    velBox.Size = UDim2.new(1, -10, 0, 28)
+    velBox.Position = UDim2.new(0, 5, 0, 30)
+    velBox.Parent = frame
+
+    local qtyLabel = Instance.new("TextLabel")
+    qtyLabel.Name = "QtyLabel"
+    qtyLabel.Text = "Quantidade de itens:"
+    qtyLabel.Size = UDim2.new(1, -10, 0, 20)
+    qtyLabel.Position = UDim2.new(0, 5, 0, 62)
+    qtyLabel.BackgroundTransparency = 1
+    qtyLabel.TextColor3 = Color3.new(1,1,1)
+    qtyLabel.TextXAlignment = Enum.TextXAlignment.Left
+    qtyLabel.Parent = frame
+
+    local qtyBox = Instance.new("TextBox")
+    qtyBox.Name = "QuantityBox"
+    qtyBox.PlaceholderText = "Ex: 3"
+    qtyBox.Size = UDim2.new(1, -10, 0, 28)
+    qtyBox.Position = UDim2.new(0, 5, 0, 86)
+    qtyBox.Parent = frame
+
+    local applyBtn = Instance.new("TextButton")
+    applyBtn.Name = "ApplyButton"
+    applyBtn.Text = "Aplicar"
+    applyBtn.Size = UDim2.new(1, -10, 0, 28)
+    applyBtn.Position = UDim2.new(0, 5, 0, 116)
+    applyBtn.Parent = frame
+
+    local clientSource = [[
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local player = Players.LocalPlayer
+local remote = ReplicatedStorage:WaitForChild("]] .. REMOTE_NAME .. [[")
+
+local gui = script.Parent
+local frame = gui:WaitForChild("Main")
+local velBox = frame:WaitForChild("VelocityBox")
+local qtyBox = frame:WaitForChild("QuantityBox")
+local btn = frame:WaitForChild("ApplyButton")
+
+local function parseNumber(t)
+    if not t then return nil end
+    local n = tonumber(t)
+    if not n then return nil end
+    return n
+end
+
+btn.MouseButton1Click:Connect(function()
+    local speed = parseNumber(velBox.Text)
+    local qty = parseNumber(qtyBox.Text)
+    if not speed or not qty then
+        local old = btn.Text
+        btn.Text = "Valores inválidos"
+        task.wait(1)
+        btn.Text = old
+        return
+    end
+    remote:FireServer(speed, qty)
+end)
+]]
+
+    local localScript = Instance.new("LocalScript")
+    localScript.Name = "UseItemsLocal"
+    localScript.Source = clientSource
+    localScript.Parent = screenGui
+    screenGui.Parent = StarterGui
+end
+
+local lastRequest = {}
+local itemLastUsed = {}
+
+local function UseBat(player)
+    local char = player.Character
+    if not char then return end
+    local root = char:FindFirstChild("HumanoidRootPart")
+    if not root then return end
+    for _, obj in ipairs(workspace:GetChildren()) do
+        if obj:IsA("Model") and obj ~= char then
+            local hum = obj:FindFirstChildWhichIsA("Humanoid")
+            local hrp = obj:FindFirstChild("HumanoidRootPart")
+            if hum and hrp and (hrp.Position - root.Position).Magnitude <= 10 then
+                if hum.Health > 0 then
+                    pcall(function()
+                        hum:TakeDamage(10)
+                    end)
+                end
+            end
+        end
+    end
+end
+
+local function UseMedusa(player)
+    local char = player.Character
+    if not char then return end
+    local root = char:FindFirstChild("HumanoidRootPart")
+    if not root then return end
+    for _, obj in ipairs(workspace:GetChildren()) do
+        if obj:IsA("Model") and obj ~= char then
+            local hum = obj:FindFirstChildWhichIsA("Humanoid")
+            local hrp = obj:FindFirstChild("HumanoidRootPart")
+            if hum and hrp and (hrp.Position - root.Position).Magnitude <= 12 then
+                local originalSpeed = hum.WalkSpeed
+                pcall(function()
+                    hum.WalkSpeed = 0
+                end)
+                task.delay(3, function()
+                    if hum and hum.Parent then
+                        pcall(function()
+                            hum.WalkSpeed = originalSpeed
+                        end)
+                    end
+                end)
+            end
+        end
+    end
+end
+
+remote.OnServerEvent:Connect(function(player, speed, quantity)
+    if type(speed) ~= "number" or type(quantity) ~= "number" then return end
+    local uid = player.UserId
+    local now = tick()
+    lastRequest[uid] = lastRequest[uid] or 0
+    if now - lastRequest[uid] < PLAYER_REQ_COOLDOWN then return end
+    lastRequest[uid] = now
+    local char = player.Character
+    if not char then return end
+    local humanoid = char:FindFirstChildWhichIsA("Humanoid")
+    if not humanoid then return end
+    speed = math.clamp(speed, MIN_SPEED, MAX_SPEED)
+    pcall(function() humanoid.WalkSpeed = speed end)
+    quantity = math.floor(quantity)
+    quantity =
